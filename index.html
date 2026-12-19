@@ -5,6 +5,10 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#151515;color:#f5f5f5;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:520px;margin:auto;padding:24px 18px 60px}h1{margin:0;font-size:29px;letter-spacing:-1px}p{margin:0}.muted,small{color:#aaa}header{display:flex;justify-content:space-between;align-items:center;gap:12px}button,input,textarea{font:inherit}button{color:inherit;background:#282828;border:1px solid #414141;border-radius:12px;padding:9px 13px;cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid #a1dfb2}nav{display:flex;align-items:center;justify-content:space-between;margin:24px 0 16px;gap:10px}#date{color:#eee;background:#252525;border:1px solid #414141;padding:8px;border-radius:10px;min-width:0;color-scheme:dark}#progress{height:7px;background:#343434;border-radius:10px;overflow:hidden;margin:10px 0 12px}#bar{height:100%;background:#98d4ae;transition:width .2s}article{display:grid;grid-template-columns:55px 38px 1fr 33px;gap:10px;align-items:start;border-bottom:1px solid #363636;padding:22px 0}time{color:#b8b8b8;font-variant-numeric:tabular-nums;padding-top:3px}.symbol{background:#272727;border-radius:12px;width:38px;height:38px;display:grid;place-items:center;font-size:19px}.name{font-weight:650;font-size:17px;overflow-wrap:anywhere}.desc{font-size:13px;color:#aaa;overflow-wrap:anywhere;margin-top:3px}.check{width:32px;height:32px;border:1.5px solid #777;background:transparent;border-radius:50%;padding:0;font-size:20px;color:#15251a}.done .check{background:#98d4ae;border-color:#98d4ae}.done .name{text-decoration:line-through;color:#999}.edit{border:0;background:none;color:#aaa;font-size:12px;padding:5px 0 0;margin-right:14px}.actions{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}.actions button:first-child{flex:1;background:#d8eadb;color:#17231a;border:0;font-weight:650}dialog{background:#222;color:#eee;border:1px solid #555;border-radius:18px;width:min(92%,420px);padding:22px}dialog::backdrop{background:#000a}label{display:block;margin:12px 0}label input{display:block;width:100%;margin-top:5px;background:#151515;color:#eee;border:1px solid #555;border-radius:9px;padding:10px;color-scheme:dark}.dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}#save{background:#d8eadb;color:#17231a}#notice{color:#edb18b;font-size:13px;margin:12px 0}#empty{color:#aaa;padding:24px 0;text-align:center}footer{margin-top:25px;color:#999;font-size:12px}
 #openImport{flex:1 0 100%;background:#282828;border:1px solid #414141;color:#eee;font-weight:600}#importDialog h2{margin:0 0 8px}#importDialog textarea{width:100%;min-height:150px;resize:vertical;margin-top:8px;border:1px solid #555;background:#151515;color:#eee;border-radius:10px;padding:10px;line-height:1.5;font-size:16px}#importPreview{max-height:190px;overflow:auto;margin-top:10px}#importPreview p{padding:5px 0;border-bottom:1px solid #373737;font-size:14px}#importError{white-space:pre-wrap;color:#ffb99e;font-size:13px;margin:6px 0}#importDialog .dialog-actions{flex-wrap:wrap}#importReplace{background:#d8eadb;color:#17231a}button:disabled{opacity:.45;cursor:default}#importDate{margin:4px 0 12px}#importStatus{color:#a1dfb2;font-size:13px;margin-top:12px}dialog{max-height:90vh;overflow:auto}#importDialog textarea:focus-visible{outline:2px solid #a1dfb2}
+
+/* v1.2: keep scrolling and pinch zoom, disable double-tap zoom. */
+body,button,input,textarea{touch-action:manipulation}
+main{touch-action:manipulation;touch-action:pan-y pinch-zoom}
 </style></head>
 <body><main><header><div><h1>Daily Routine</h1><p class="muted">Health · Productivity · Fitness</p></div><strong id="count">0/0</strong></header><nav><button id="prev" aria-label="前の日">‹</button><input type="date" id="date" aria-label="日付"><button id="next" aria-label="次の日">›</button><button id="today">今日</button></nav><div id="progress" role="progressbar" aria-label="達成率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="bar"></div></div><p id="percent" class="muted"></p><p id="notice" hidden></p><section id="tasks"></section><div class="actions"><button id="add">＋ 予定を追加</button><button id="copy">前日の予定をコピー</button><button id="openImport">↳ スケジュールを一括取り込み</button></div><p id="importStatus" role="status" hidden></p><footer>予定・チェックはこのブラウザ内に保存されます。端末間の同期はありません。</footer></main>
 <dialog id="dialog"><form id="form"><h2 id="dialogTitle">予定を追加</h2><label>時間<input id="time" type="time" required></label><label>予定<input id="name" required maxlength="80"></label><label>説明<input id="desc" maxlength="180"></label><label>アイコン（絵文字）<input id="symbol" maxlength="12" placeholder="例：☕"></label><div class="dialog-actions"><button type="button" id="cancel">キャンセル</button><button id="save" type="submit">保存</button></div></form></dialog>
@@ -31,6 +35,43 @@ function parseImport(raw){const tasks=[],errors=[];const seen=new Set();raw.spli
 function previewImport(){const {tasks,errors}=parseImport($('importText').value);imported=tasks;$('importError').textContent=errors.join('\n');$('importCount').textContent=tasks.length?`${tasks.length}件の予定を認識しました。`:'';const preview=$('importPreview');preview.replaceChildren();tasks.forEach(t=>preview.append(node('p','',`${t.time}  ${t.symbol} ${t.name}`)));$('importAppend').disabled=$('importReplace').disabled=!!errors.length||!tasks.length;}
 function applyImport(replace){if(!imported.length||$('importReplace').disabled)return;const day=getDay();if(replace&&!confirm(`${selected} の予定を置き換えますか？ 一致しない予定は削除されます。`))return;const matches=t=>day.find(x=>x.time===t.time&&x.name===t.name);if(replace){state[selected]=imported.map(t=>{const old=matches(t);return {...t,id:old?old.id:uid(),done:old?old.done:false}})}else{state[selected]=[...day,...imported.filter(t=>!matches(t)).map(t=>({...t,id:uid(),done:false}))]}save();$('importDialog').close();render();$('importStatus').textContent=replace?`${imported.length}件の予定を取り込みました。`:`${state[selected].length-day.length}件の予定を追加しました。`;$('importStatus').hidden=false;}
 $('openImport').onclick=()=>{$('importDate').textContent='取り込み先：'+selected;$('importText').value='';previewImport();$('importDialog').showModal()};$('importText').oninput=previewImport;$('importCancel').onclick=()=>$('importDialog').close();$('importReplace').onclick=()=>applyImport(true);$('importAppend').onclick=()=>applyImport(false);
+
+// v1.2: swipe on the main page to change the selected date.
+const swipeArea=document.querySelector('main');
+let dateSwipe=null;
+function clearDateSwipe(){dateSwipe=null}
+function swipeTouch(list,id){return Array.from(list).find(t=>t.identifier===id)}
+swipeArea.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1){clearDateSwipe();return}
+  if(e.target.closest('button,input,textarea,select,label,a,[contenteditable],dialog')){clearDateSwipe();return}
+  if($('dialog').open||$('importDialog').open){clearDateSwipe();return}
+  const t=e.touches[0];
+  // Leave screen-edge gestures to iOS/browser navigation.
+  if(t.clientX<24||t.clientX>window.innerWidth-24){clearDateSwipe();return}
+  dateSwipe={id:t.identifier,x:t.clientX,y:t.clientY,direction:null};
+},{passive:true});
+swipeArea.addEventListener('touchmove',e=>{
+  if(!dateSwipe)return;
+  if(e.touches.length!==1){clearDateSwipe();return}
+  const t=swipeTouch(e.touches,dateSwipe.id);
+  if(!t){clearDateSwipe();return}
+  const dx=Math.abs(t.clientX-dateSwipe.x),dy=Math.abs(t.clientY-dateSwipe.y);
+  if(!dateSwipe.direction&&Math.max(dx,dy)>=12){
+    if(dy>=dx){clearDateSwipe();return}
+    if(dx>=dy*1.35)dateSwipe.direction='horizontal';
+  }
+  if(dy>=35&&dy>=dx){clearDateSwipe()}
+},{passive:true});
+swipeArea.addEventListener('touchcancel',clearDateSwipe,{passive:true});
+swipeArea.addEventListener('touchend',e=>{
+  const start=dateSwipe;clearDateSwipe();
+  if(!start||e.touches.length||$('dialog').open||$('importDialog').open)return;
+  const t=swipeTouch(e.changedTouches,start.id);if(!t)return;
+  const dx=t.clientX-start.x,dy=t.clientY-start.y;
+  if(Math.abs(dx)<65||Math.abs(dx)<Math.abs(dy)*1.5)return;
+  if(e.cancelable)e.preventDefault();
+  selected=move(selected,dx<0?1:-1);render();
+},{passive:false});
 
 render();
 </script></body></html>
