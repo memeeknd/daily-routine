@@ -12,10 +12,11 @@
 /* v1.2: keep scrolling and pinch zoom, disable double-tap zoom. */
 body,button,input,textarea{touch-action:manipulation}
 main{touch-action:manipulation;touch-action:pan-y pinch-zoom}
-</style></head>
-<body><main><header><div><h1>Daily Routine</h1><p class="muted">Health · Productivity · Fitness</p></div><strong id="count">0/0</strong></header><nav><button id="prev" aria-label="前の日">‹</button><input type="date" id="date" aria-label="日付"><button id="next" aria-label="次の日">›</button><button id="today">今日</button></nav><div id="progress" role="progressbar" aria-label="達成率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="bar"></div></div><p id="percent" class="muted"></p><p id="notice" hidden></p><section id="tasks"></section><div class="actions"><button id="add">＋ 予定を追加</button><button id="copy">前日の予定をコピー</button><button id="openImport">↳ スケジュールを一括取り込み</button></div><p id="importStatus" role="status" hidden></p><footer>予定・チェックはこのブラウザ内に保存されます。端末間の同期はありません。</footer></main>
+#openBackup{flex:1 0 100%;font-size:14px}#backupDialog textarea{width:100%;min-height:120px;background:#151515;color:#eee;border:1px solid #555;border-radius:10px;padding:10px;font-size:16px}#backupDialog h2{margin:0 0 8px}#backupDialog .dialog-actions{flex-wrap:wrap}#backupMessage{white-space:pre-wrap;margin-top:10px;color:#a1dfb2;font-size:13px}#backupRestore{background:#d8eadb;color:#17231a}</style></head>
+<body><main><header><div><h1>Daily Routine</h1><p class="muted">Health · Productivity · Fitness</p></div><strong id="count">0/0</strong></header><nav><button id="prev" aria-label="前の日">‹</button><input type="date" id="date" aria-label="日付"><button id="next" aria-label="次の日">›</button><button id="today">今日</button></nav><div id="progress" role="progressbar" aria-label="達成率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="bar"></div></div><p id="percent" class="muted"></p><p id="notice" hidden></p><section id="tasks"></section><div class="actions"><button id="add">＋ 予定を追加</button><button id="copy">前日の予定をコピー</button><button id="openImport">↳ スケジュールを一括取り込み</button><button id="openBackup">データのバックアップ・復元</button></div><p id="importStatus" role="status" hidden></p><footer>予定・チェックはこのブラウザ内に保存されます。端末間の同期はありません。</footer></main>
 <dialog id="dialog"><form id="form"><h2 id="dialogTitle">予定を追加</h2><label>時間<input id="time" type="time" required></label><label>予定<input id="name" required maxlength="80"></label><label>説明<input id="desc" maxlength="180"></label><label>アイコン（絵文字）<input id="symbol" maxlength="12" placeholder="例：☕"></label><div class="dialog-actions"><button type="button" id="cancel">キャンセル</button><button id="save" type="submit">保存</button></div></form></dialog>
 <dialog id="importDialog" aria-labelledby="importTitle"><h2 id="importTitle">Import Schedule</h2><p id="importDate" class="muted"></p><p class="muted">ChatGPTで作成した予定を貼り付けてください。1行につき1つの予定を登録します。</p><label>スケジュール<textarea id="importText" placeholder="10:00 | 起床 | 水を飲む | ☀️&#10;10:10 | 散歩 | 20分間 | 👟" spellcheck="false"></textarea></label><small>時間 | 予定名 | 説明（任意） | 絵文字（任意）</small><p id="importError" role="alert"></p><p id="importCount" class="muted" aria-live="polite"></p><div id="importPreview"></div><div class="dialog-actions"><button id="importCancel">閉じる</button><button id="importAppend" disabled>追加する</button><button id="importReplace" disabled>置き換える</button></div><small>置き換え時も、同じ時間・予定名の完了チェックは維持します。ほかの日付には影響しません。</small></dialog>
+<dialog id="backupDialog" aria-labelledby="backupTitle"><h2 id="backupTitle">Backup &amp; Restore</h2><p class="muted">全日分の予定とチェック記録を移行できます。</p><label>バックアップデータ<textarea id="backupText" spellcheck="false" autocapitalize="off" placeholder="バックアップをここに貼り付け"></textarea></label><div class="dialog-actions"><button id="backupMake">現在のデータを表示</button><button id="backupCopy">コピー</button><button id="backupRestore">復元する</button><button id="backupClose">閉じる</button></div><p id="backupMessage" role="status"></p><small>復元時、同じ日付の記録はバックアップ側で置き換えます。それ以外の日付は残します。個人の予定を含むので共有先に注意してください。</small></dialog>
 <script>
 const $=id=>document.getElementById(id);const key='daily-routine-v1';
 const localDate=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -39,6 +40,30 @@ function previewImport(){const {tasks,errors}=parseImport($('importText').value)
 function applyImport(replace){if(!imported.length||$('importReplace').disabled)return;const day=getDay();if(replace&&!confirm(`${selected} の予定を置き換えますか？ 一致しない予定は削除されます。`))return;const matches=t=>day.find(x=>x.time===t.time&&x.name===t.name);if(replace){state[selected]=imported.map(t=>{const old=matches(t);return {...t,id:old?old.id:uid(),done:old?old.done:false}})}else{state[selected]=[...day,...imported.filter(t=>!matches(t)).map(t=>({...t,id:uid(),done:false}))]}save();$('importDialog').close();render();$('importStatus').textContent=replace?`${imported.length}件の予定を取り込みました。`:`${state[selected].length-day.length}件の予定を追加しました。`;$('importStatus').hidden=false;}
 $('openImport').onclick=()=>{$('importDate').textContent='取り込み先：'+selected;$('importText').value='';previewImport();$('importDialog').showModal()};$('importText').oninput=previewImport;$('importCancel').onclick=()=>$('importDialog').close();$('importReplace').onclick=()=>applyImport(true);$('importAppend').onclick=()=>applyImport(false);
 
+
+// v1.4: portable backup, retaining the original localStorage key.
+function parseBackup(raw){
+ const data=JSON.parse(raw);
+ if(!data||data.format!=='daily-routine-backup' || data.version!==1 || !data.days || typeof data.days!=='object'||Array.isArray(data.days))throw new Error('Daily Routine のバックアップ形式ではありません。');
+ const days={};
+ for(const [date,tasks] of Object.entries(data.days)){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T12:00:00'))||localDate(new Date(date+'T12:00:00'))!==date||!Array.isArray(tasks))throw new Error('日付の形式が不正です。');
+  const ids=new Set();
+  days[date]=tasks.map(t=>{
+   if(!t||typeof t.id!=='string'||!t.id||ids.has(t.id)||typeof t.time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time)||typeof t.name!=='string'||!t.name.trim()||typeof t.desc!=='string'||typeof t.symbol!=='string'||typeof t.done!=='boolean')throw new Error('予定の形式が不正です。');
+   ids.add(t.id);return {id:t.id,time:t.time,name:t.name,desc:t.desc,symbol:t.symbol,done:t.done};
+  });
+ }
+ if(!Object.keys(days).length)throw new Error('バックアップに日付がありません。');
+ return days;
+}
+function backupMessage(text){$('backupMessage').textContent=text;}
+$('openBackup').onclick=()=>{$('backupText').value='';backupMessage('');$('backupDialog').showModal()};
+$('backupClose').onclick=()=>$('backupDialog').close();
+$('backupMake').onclick=()=>{$('backupText').value=JSON.stringify({format:'daily-routine-backup',version:1,days:state});backupMessage(Object.keys(state).length+'日分のデータを表示しました。コピーして保存してください。')};
+$('backupCopy').onclick=async()=>{const field=$('backupText');if(!field.value){backupMessage('先に現在のデータを表示してください。');return}try{await navigator.clipboard.writeText(field.value);backupMessage('コピーしました。')}catch(e){field.focus();field.select();field.setSelectionRange(0,field.value.length);backupMessage('自動コピーできませんでした。選択した文字を手動でコピーしてください。')}};
+$('backupRestore').onclick=()=>{try{const days=parseBackup($('backupText').value);const dates=Object.keys(days);const overlap=dates.filter(d=>Object.hasOwn(state,d)).length;const count=Object.values(days).reduce((n,t)=>n+t.length,0);if(!confirm(`${dates.length}日分・${count}件を復元します。同じ日付の${overlap}日分はバックアップ側で置き換わります。続けますか？`))return;const merged={...state,...days};localStorage.setItem(key,JSON.stringify(merged));state=merged;render();backupMessage(`${dates.length}日分を復元しました。`)}catch(e){backupMessage('復元できませんでした。データの形式や端末の保存設定を確認してください。')}};
+
 // v1.2: swipe on the main page to change the selected date.
 const swipeArea=document.querySelector('main');
 let dateSwipe=null;
@@ -47,7 +72,7 @@ function swipeTouch(list,id){return Array.from(list).find(t=>t.identifier===id)}
 swipeArea.addEventListener('touchstart',e=>{
   if(e.touches.length!==1){clearDateSwipe();return}
   if(e.target.closest('button,input,textarea,select,label,a,[contenteditable],dialog')){clearDateSwipe();return}
-  if($('dialog').open||$('importDialog').open){clearDateSwipe();return}
+  if($('dialog').open||$('importDialog').open||$('backupDialog').open){clearDateSwipe();return}
   const t=e.touches[0];
   // Leave screen-edge gestures to iOS/browser navigation.
   if(t.clientX<24||t.clientX>window.innerWidth-24){clearDateSwipe();return}
@@ -68,7 +93,7 @@ swipeArea.addEventListener('touchmove',e=>{
 swipeArea.addEventListener('touchcancel',clearDateSwipe,{passive:true});
 swipeArea.addEventListener('touchend',e=>{
   const start=dateSwipe;clearDateSwipe();
-  if(!start||e.touches.length||$('dialog').open||$('importDialog').open)return;
+  if(!start||e.touches.length||$('dialog').open||$('importDialog').open||$('backupDialog').open)return;
   const t=swipeTouch(e.changedTouches,start.id);if(!t)return;
   const dx=t.clientX-start.x,dy=t.clientY-start.y;
   if(Math.abs(dx)<65||Math.abs(dx)<Math.abs(dy)*1.5)return;
